@@ -1,4 +1,4 @@
-This wiki shows how to setup Butterfly with nginx reverse proxy and https on ubuntu 14.04. The url will be `https://example.com/butterfly`, and it's protected by `basic http auth`.
+This wiki shows how to setup Butterfly with nginx reverse proxy and https on ubuntu 14.04. The url will be `https://example.com/butterfly`, and it's protected by `basic access authentication`.
 
 `nginx` need [ngx_http_substitutions_filter_module](https://github.com/yaoweibin/ngx_http_substitutions_filter_module) module support.
 
@@ -7,7 +7,7 @@ This wiki shows how to setup Butterfly with nginx reverse proxy and https on ubu
 ```
 pip install butterfly
 apt-get purge nginx nginx-full
-apt-get install nginx-common
+apt-get install nginx-common libxslt1-dev libgd-dev libgeoip-dev
 ```
 
 ### 2\. Get nginx source code
@@ -19,8 +19,8 @@ mkdir nginx
 cd nginx
 
 # Download and extract nginx
-wget http://nginx.org/download/nginx-1.9.2.tar.gz
-tar xf nginx-1.9.2.tar.gz
+wget http://nginx.org/download/nginx-1.9.3.tar.gz
+tar xf nginx-1.9.3.tar.gz
 
 # Download and extract OpenSSL
 wget https://www.openssl.org/source/openssl-1.0.2d.tar.gz
@@ -44,25 +44,42 @@ git clone https://github.com/yaoweibin/ngx_http_substitutions_filter_module
 ### 3\. Build and install nginx
 
 ```
-cd nginx-1.9.2
+cd nginx-1.9.3
 	
 ./configure \
+--with-cc-opt='-g -O2 -fstack-protector --param=ssp-buffer-size=4 -Wformat -Werror=format-security -D_FORTIFY_SOURCE=2' \
+--with-ld-opt='-Wl,-Bsymbolic-functions -Wl,-z,relro' \
 --sbin-path=/usr/sbin/nginx \
---prefix=/etc/nginx \
+--prefix=/usr/share/nginx \
 --conf-path=/etc/nginx/nginx.conf \
---error-log-path=/var/log/nginx/error.log \
 --http-log-path=/var/log/nginx/access.log \
+--error-log-path=/var/log/nginx/error.log \
+--lock-path=/var/lock/nginx.lock \
+--pid-path=/run/nginx.pid \
 --http-client-body-temp-path=/var/lib/nginx/body \
 --http-fastcgi-temp-path=/var/lib/nginx/fastcgi \
 --http-proxy-temp-path=/var/lib/nginx/proxy \
 --http-scgi-temp-path=/var/lib/nginx/scgi \
 --http-uwsgi-temp-path=/var/lib/nginx/uwsgi \
---lock-path=/var/lock/nginx.lock \
---pid-path=/var/run/nginx.pid \
---with-pcre=../pcre-8.37 \
+--with-debug \
 --with-pcre-jit \
---with-zlib=../zlib-1.2.8 \
+--with-ipv6 \
 --with-http_ssl_module \
+--with-http_stub_status_module \
+--with-http_realip_module \
+--with-http_addition_module \
+--with-http_dav_module \
+--with-http_geoip_module \
+--with-http_gzip_static_module \
+--with-http_image_filter_module \
+--with-http_spdy_module \
+--with-http_sub_module \
+--with-http_xslt_module \
+--with-mail \
+--with-mail_ssl_module \
+--with-http_sub_module \
+--with-pcre=../pcre-8.37 \
+--with-zlib=../zlib-1.2.8 \
 --with-openssl=../openssl-1.0.2d \
 --add-module=../ngx_http_substitutions_filter_module
 
@@ -72,7 +89,7 @@ make install
 
 ### 4\. Config nginx
 
-REPLACE example.com with your domain name.
+Replace example.com with your domain name.
 
 ```
 server {
