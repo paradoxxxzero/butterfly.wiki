@@ -5,4 +5,17 @@ While editing the template, you can take advantage of the double brace `{{ }}` n
 | Color | Code |
 | ----- | ---- |
 | black | `{{ colors.black}}` |
-| black | `{{ colors.black}}` |
+| red | `{{ colors.red}}` |
+| green | `{{ colors.green}}` |
+| yellow | `{{ colors.yellow}}` |
+| blue | `{{ colors.blue}}` |
+| magenta | `{{ colors.magenta}}` |
+| cyan | `{{ colors.cyan}}` |
+| white | `{{ colors.white}}` |
+
+Text is by default bold. You can un-bold it by appending `light_` to the color name. So a slim white text would be
+> `{{ colors.light_white }}`
+
+When you wish to put the colors back to the default, you can call `{{ colors.reset }}`.
+
+For more understanding on how the styling works, check out the default motd at `butterfly/templates/motd`, and see how the butterfly is colored.
