@@ -130,7 +130,7 @@ server {
 
     location /butterfly {
         auth_basic "Authentication required";
-        auth_basic_user_file /etc/nginx/.htpasswd;
+        auth_basic_user_file /etc/nginx/.dlpasswd;
 
         rewrite ^/butterfly/?(.*) /$1 break;
         proxy_pass        http://127.0.0.1:57575;
@@ -138,17 +138,21 @@ server {
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
+        proxy_set_header Origin "$scheme://$host";
 
-        proxy_connect_timeout 7d;                                                                                                              
-        proxy_send_timeout 7d;                                                                                                                 
+        proxy_connect_timeout 7d;
+        proxy_send_timeout 7d;
         proxy_read_timeout 7d;
 
-        subs_filter_types text/html text/css text/xml application/javascript;
+        subs_filter_types text/css text/xml application/javascript;
         subs_filter /style.css '/butterfly/style.css';
         subs_filter /static '/butterfly/static';
         subs_filter /ws '/butterfly/ws';
+        subs_filter /themes '/butterfly/themes';
         subs_filter location.pathname '"/"';
     }
+
+    rewrite ^/theme/?(.*)/butterfly/?(.*) /butterfly/theme/$1/$2 permanent;
 
 }
 ```
