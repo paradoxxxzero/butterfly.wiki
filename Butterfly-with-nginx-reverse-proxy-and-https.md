@@ -1,93 +1,87 @@
-This wiki shows how to setup Butterfly with nginx reverse proxy and https on ubuntu 14.04. The url will be `https://example.com/butterfly`, and it's protected by `basic access authentication`.
+This wiki shows how to setup Butterfly with nginx reverse proxy on ubuntu 16.04 and ArchLinux. The url will be `https://example.com/butterfly`, and it's protected by `basic access authentication`.
 
-`nginx` need [ngx_http_substitutions_filter_module](https://github.com/yaoweibin/ngx_http_substitutions_filter_module) module support.
 
-### 1\. Install butterfly and remove exist nginx 
+## 1\. Install nginx
+
+**Ubuntu 16.04**
 
 ```
+apt-get install nginx
+```
+
+**ArchLinux**
+
+```
+pacman -S nginx-mainline
+```
+
+## 2\. Install virtualenv
+
+**Ubuntu 16.04**
+
+```
+apt-get install virtualenv
+```
+
+**ArchLinux**
+
+```
+pacman -S python-virtualenv
+```
+
+## 3\. Install butterfly
+
+```
+mkdir -p /var/www/butterfly
+cd /var/www/butterfly
+virtualenv -p python3 venv
+
+source venv/bin/activate
 pip install butterfly
-apt-get purge nginx nginx-full
-apt-get install nginx-common libxslt1-dev libgd-dev libgeoip-dev
+pip install libsass
+deactivate
 ```
 
-### 2\. Get nginx source code
+## 4\. Run test
 
 ```
-# Create temporary work area
-cd
-mkdir nginx
-cd nginx
-
-# Download and extract nginx
-wget http://nginx.org/download/nginx-1.9.3.tar.gz
-tar xf nginx-1.9.3.tar.gz
-
-# Download and extract OpenSSL
-wget https://www.openssl.org/source/openssl-1.0.2d.tar.gz
-tar xf openssl-1.0.2d.tar.gz
-
-# Download and extract PCRE (Perl compatible regular expressions)
-wget ftp://ftp.csx.cam.ac.uk/pub/software/programming/pcre/pcre-8.37.tar.gz
-tar xf pcre-8.37.tar.gz
-
-# Download and extract gzip
-wget http://zlib.net/zlib-1.2.8.tar.gz
-tar xf zlib-1.2.8.tar.gz
-
-# Delete downloads
-rm *.tar.gz
-
-# Download ngx_http_substitutions_filter_module
-git clone https://github.com/yaoweibin/ngx_http_substitutions_filter_module
+/var/www/butterfly/venv/bin/butterfly.server.py --unsecure --login=true --host=127.0.0.1
 ```
-
-### 3\. Build and install nginx
+Make sure there is no error.
 
 ```
-cd nginx-1.9.3
-	
-./configure \
---with-cc-opt='-g -O2 -fstack-protector --param=ssp-buffer-size=4 -Wformat -Werror=format-security -D_FORTIFY_SOURCE=2' \
---with-ld-opt='-Wl,-Bsymbolic-functions -Wl,-z,relro' \
---sbin-path=/usr/sbin/nginx \
---prefix=/usr/share/nginx \
---conf-path=/etc/nginx/nginx.conf \
---http-log-path=/var/log/nginx/access.log \
---error-log-path=/var/log/nginx/error.log \
---lock-path=/var/lock/nginx.lock \
---pid-path=/run/nginx.pid \
---http-client-body-temp-path=/var/lib/nginx/body \
---http-fastcgi-temp-path=/var/lib/nginx/fastcgi \
---http-proxy-temp-path=/var/lib/nginx/proxy \
---http-scgi-temp-path=/var/lib/nginx/scgi \
---http-uwsgi-temp-path=/var/lib/nginx/uwsgi \
---with-debug \
---with-pcre-jit \
---with-ipv6 \
---with-http_ssl_module \
---with-http_stub_status_module \
---with-http_realip_module \
---with-http_addition_module \
---with-http_dav_module \
---with-http_geoip_module \
---with-http_gzip_static_module \
---with-http_image_filter_module \
---with-http_spdy_module \
---with-http_sub_module \
---with-http_xslt_module \
---with-mail \
---with-mail_ssl_module \
---with-http_sub_module \
---with-pcre=../pcre-8.37 \
---with-zlib=../zlib-1.2.8 \
---with-openssl=../openssl-1.0.2d \
---add-module=../ngx_http_substitutions_filter_module
-
-make 
-make install
+[W 170220 21:15:31 butterfly.server:317] Butterfly is ready, open your browser to: http://127.0.0.1:57575/
 ```
 
-### 4\. Config nginx
+## 5\. Add systemd service
+
+`vi /etc/systemd/system/butterfly.service`
+
+```
+[Unit]
+Description=Butterfly service
+After=network.target
+
+[Service]
+ExecStart=/var/www/butterfly/venv/bin/butterfly.server.py --unsecure --login=true --host=127.0.0.1
+Restart=always
+StandardOutput=syslog
+StandardError=syslog
+SyslogIdentifier=buttefly
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Start and enable butterfly service.
+
+```
+systemctl enable butterfly
+systemctl start butterfly
+systemctl status butterfly
+```
+
+## 6\. Add nginx config
 
 Replace example.com with your domain name.
 
@@ -95,6 +89,10 @@ Replace example.com with your domain name.
 server {
     listen       80;
     listen       443 ssl;
+
+    listen       [::]:80;
+    listen       [::]:443 ssl;
+
     server_name  example.com;
     ssl_certificate certs/example.com.chained.crt;
     ssl_certificate_key certs/example.com.key;
@@ -109,20 +107,16 @@ server {
     client_max_body_size 20M;
 
     root   /var/www/;
-    index  index.html index.htm index.php;
+    index  index.html index.htm;
 
     if ($ssl_protocol = "") {
         return 301 https://$http_host$request_uri;
     }
 
     location / {
-        try_files $uri $uri/ /index.php?q=$uri&$args;
+        try_files $uri $uri/ =404;
     }
 
-    #error_page  404              /404.html;
-
-    # redirect server error pages to the static page /50x.html
-    #
     error_page   500 502 503 504  /50x.html;
     location = /50x.html {
         root   /usr/share/nginx/html;
@@ -133,31 +127,31 @@ server {
         auth_basic_user_file /etc/nginx/.htpasswd;
 
         rewrite ^/butterfly/?(.*) /$1 break;
-        proxy_pass        http://127.0.0.1:57575;
+        proxy_pass http://127.0.0.1:57575;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_set_header Origin "$scheme://$host";
 
-        proxy_connect_timeout 7d;
-        proxy_send_timeout 7d;
+        proxy_connect_timeout 7d;                                                                                                              
+        proxy_send_timeout 7d;                                                                                                                 
         proxy_read_timeout 7d;
 
-        subs_filter_types text/css text/xml application/javascript;
-        subs_filter /style.css '/butterfly/style.css';
-        subs_filter /static '/butterfly/static';
-        subs_filter /ws '/butterfly/ws';
-        subs_filter /themes '/butterfly/themes';
-        subs_filter location.pathname '"/"';
+        sub_filter_once on;
+
+        sub_filter_types text/css text/xml application/javascript;
+        sub_filter /style.css '/butterfly/style.css';
+        sub_filter /static '/butterfly/static';
+        sub_filter /ws '/butterfly/ws';
+        sub_filter /themes '/butterfly/themes';
+        sub_filter location.pathname '"/"';
     }
 
     rewrite ^/theme/?(.*)/butterfly/?(.*) /butterfly/theme/$1/$2 permanent;
-
 }
 ```
-
-`subs_filter` will replace the response from `butterfly` to the correct ones. 
+`sub_filter` will replace the response from `butterfly` to the correct ones. 
 `proxy_*_timeout` is set to a long time otherwise the web terminal will get closed after about 1 minute.
 `/etc/nginx/.htpasswd` is generate by `htpasswd`:
 ```
@@ -166,37 +160,14 @@ htpasswd -c /etc/nginx/.htpasswd YOUR_HTTP_AUTH_USER_NAME
 
 `certs/example.com.chained.crt` and `certs/example.com.key` is your ssl key.
 
-Don't forget to restart the service
+Don't forget to test and restart the service
 
 ```
-service nginx restart
+nginx -t
+systemctl restart nginx
 ```
 
-### 5\. Use supervisor to control butterfly
-
-```
-apt-get install supervisor
-service supervisor start
-```
-
-Add a new config for supervisor `vi /etc/supervisor/conf.d/butterfly.conf`,
-
-```
-[program:butterfly]
-command=butterfly.server.py --unsecure --login=false --host=127.0.0.1
-autorestart=true
-user=YOUR_LOGIN_USER_NAME
-```
-
-Please modify `user` to your login username.
-
-Start `butterfly`
-
-```
-supervisorctl reload
-```
-
-### 6\. Using the web terminal
+## 7\. Using the web terminal
 
 Just visit `https://example.com/butterfly` and check if everything is OK.
 
