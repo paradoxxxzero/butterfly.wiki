@@ -138,7 +138,7 @@ server {
         proxy_send_timeout 7d;                                                                                                                 
         proxy_read_timeout 7d;
 
-        sub_filter_once on;
+        sub_filter_once off;
 
         sub_filter_types text/css text/xml application/javascript;
         sub_filter /style.css '/butterfly/style.css';
